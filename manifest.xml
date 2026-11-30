@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Replace https://sandeeppowar34.github.io/excel-multiselect-addin with the HTTPS folder that hosts index.html (no trailing slash), e.g. https://example.github.io/hemsworth-multiselect -->
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+           xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+           xsi:type="TaskPaneApp">
+  <Id>5e6719d8-7fed-469f-b34b-377c61dc8a15</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>1layerX</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="Hemsworth Multi-select"/>
+  <Description DefaultValue="Google-Sheets-style multi-select for States Operating In and List of Services."/>
+  <IconUrl DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-80.png"/>
+  <SupportUrl DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/index.html"/>
+  <AppDomains>
+    <AppDomain>https://sandeeppowar34.github.io/excel-multiselect-addin</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Workbook"/>
+  </Hosts>
+  <Requirements>
+    <Sets DefaultMinVersion="1.1">
+      <Set Name="ExcelApi" MinVersion="1.9"/>
+      <Set Name="SharedRuntime" MinVersion="1.1"/>
+    </Sets>
+  </Requirements>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/index.html"/>
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Workbook">
+        <Runtimes>
+          <Runtime resid="Pane.Url" lifetime="long"/>
+        </Runtimes>
+        <DesktopFormFactor>
+          <GetStarted>
+            <Title resid="GetStarted.Title"/>
+            <Description resid="GetStarted.Desc"/>
+            <LearnMoreUrl resid="Pane.Url"/>
+          </GetStarted>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="MS.Group">
+                <Label resid="Group.Label"/>
+                <Icon>
+                  <bt:Image size="16" resid="Icon.16"/>
+                  <bt:Image size="32" resid="Icon.32"/>
+                  <bt:Image size="80" resid="Icon.80"/>
+                </Icon>
+                <Control xsi:type="Button" id="MS.Button">
+                  <Label resid="Button.Label"/>
+                  <Supertip>
+                    <Title resid="Button.Label"/>
+                    <Description resid="Button.Tip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16"/>
+                    <bt:Image size="32" resid="Icon.32"/>
+                    <bt:Image size="80" resid="Icon.80"/>
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>MSPane</TaskpaneId>
+                    <SourceLocation resid="Pane.Url"/>
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Icon.16" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-16.png"/>
+        <bt:Image id="Icon.32" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-32.png"/>
+        <bt:Image id="Icon.80" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="Pane.Url" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/index.html"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="GetStarted.Title" DefaultValue="Multi-select is ready"/>
+        <bt:String id="Group.Label" DefaultValue="Multi-select"/>
+        <bt:String id="Button.Label" DefaultValue="Multi-select"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="GetStarted.Desc" DefaultValue="Pick values from the dropdown in States Operating In or List of Services; each pick adds to the cell, picking again removes it."/>
+        <bt:String id="Button.Tip" DefaultValue="Shows the multi-select status panel."/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>
