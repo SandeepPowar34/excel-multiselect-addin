@@ -2,18 +2,28 @@
  * Google-Sheets-style multi-select for Excel (web + desktop).
  * Watches chosen columns (found by header text) and, when a user picks one value from the
  * cell's dropdown, ADDS it to what was already in the cell; picking a value already present REMOVES it.
+ * Keeps its own copy of the watched columns, so it works even when Excel does not report the old value.
  * No data leaves the workbook. Runs in a shared runtime so it keeps listening with the pane closed.
  */
+const VERSION = '1.1';
 const CONFIG = [
-  { sheet: 'Client Master', headerRow: 3, firstRow: 4, headers: ['States Operating In', 'List of Services'] },
+  { sheet: 'Client Master', headerRow: 3, firstRow: 4, lastRow: 2000, headers: ['States Operating In', 'List of Services'] },
 ];
 const SEP = ', ';
-const pending = new Set();   // cells we are writing ourselves (skip the echo event)
-let watched = {};            // sheetName -> { firstRow, cols: Set(colIndex), names: [] }
+const pending = new Map();   // key -> value we wrote ourselves (skip that echo event)
+const watched = {};          // worksheetId -> { name, firstRow, lastRow, cols: Set, cache: {col: [values]} }
 
 function setStatus(text, ok) {
   const el = document.getElementById('status');
   if (el) { el.textContent = text; el.className = ok ? 'ok' : 'warn'; }
+}
+function log(text) {
+  const el = document.getElementById('log');
+  if (!el) return;
+  const li = document.createElement('li');
+  li.textContent = new Date().toLocaleTimeString() + '  ' + text;
+  el.prepend(li);
+  while (el.children.length > 8) el.removeChild(el.lastChild);
 }
 
 function colToIndex(letters) {
@@ -21,44 +31,90 @@ function colToIndex(letters) {
   for (const ch of letters.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
   return n - 1;
 }
-
-function parseAddress(address) {           // "K238" or "'Client Master'!K238"
+function indexToCol(i) {
+  let s = ''; i += 1;
+  while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); }
+  return s;
+}
+function parseAddress(address) {           // "K238", "'Client Master'!K238", or a range "K238:K240"
   const a = address.includes('!') ? address.split('!').pop() : address;
   const m = /^\$?([A-Z]+)\$?(\d+)$/i.exec(a);
-  return m ? { col: colToIndex(m[1]), row: parseInt(m[2], 10), cell: a } : null;
+  return m ? { col: colToIndex(m[1]), row: parseInt(m[2], 10), cell: a.replace(/\$/g, '') } : null;
 }
-
 function splitItems(text) {
   return String(text || '').split(/[,/]/).map(s => s.trim()).filter(Boolean);
 }
 
+/* pure merge rule, exported for tests */
+function merge(before, picked) {
+  picked = String(picked ?? '').trim();
+  before = String(before ?? '').trim();
+  if (!picked || picked.includes(',') || picked.includes('/')) return null;   // cleared, or list typed by hand
+  if (!before || before.toLowerCase() === picked.toLowerCase()) return null;  // first value, or same value again
+  const items = splitItems(before);
+  const i = items.findIndex(x => x.toLowerCase() === picked.toLowerCase());
+  if (i >= 0) items.splice(i, 1); else items.push(picked);
+  return items.join(SEP);
+}
+
+async function refreshCache(ctx, ws, w) {
+  for (const col of w.cols) {
+    const L = indexToCol(col);
+    const rng = ws.getRange(`${L}${w.firstRow}:${L}${w.lastRow}`);
+    rng.load('values');
+    await ctx.sync();
+    w.cache[col] = rng.values.map(r => r[0]);
+  }
+}
+
 async function onChanged(event) {
   try {
-    if (event.changeType !== 'RangeEdited' || !event.details) return;   // single-cell edits only
-    const w = watched[event.worksheetName] || Object.values(watched)[0];
+    const w = watched[event.worksheetId];
+    if (!w) return;
     const pos = parseAddress(event.address);
-    if (!w || !pos || pos.row < w.firstRow || !w.cols.has(pos.col)) return;
+    if (!pos) {                                   // multi-cell change (paste, fill): just resync our copy
+      await Excel.run(async (ctx) => refreshCache(ctx, ctx.workbook.worksheets.getItem(event.worksheetId), w));
+      return;
+    }
+    if (pos.row < w.firstRow || pos.row > w.lastRow || !w.cols.has(pos.col)) return;
+    const idx = pos.row - w.firstRow;
     const key = event.worksheetId + '|' + pos.cell;
-    if (pending.has(key)) { pending.delete(key); return; }
 
-    const picked = String(event.details.valueAfter ?? '').trim();
-    const before = String(event.details.valueBefore ?? '').trim();
-    if (!picked || picked.includes(',') || picked.includes('/')) return; // cleared, or a list typed/pasted by hand
-    if (!before) return;                                                // first value: nothing to merge
+    let after;
+    if (event.details && 'valueAfter' in event.details) after = event.details.valueAfter;
+    else {
+      await Excel.run(async (ctx) => {
+        const r = ctx.workbook.worksheets.getItem(event.worksheetId).getRange(pos.cell);
+        r.load('values'); await ctx.sync(); after = r.values[0][0];
+      });
+    }
+    after = String(after ?? '');
 
-    const items = splitItems(before);
-    const i = items.findIndex(x => x.toLowerCase() === picked.toLowerCase());
-    if (i >= 0) items.splice(i, 1); else items.push(picked);
-    const result = items.join(SEP);
-    if (result === picked) return;
+    if (pending.has(key)) {                       // our own write coming back
+      if (pending.get(key) === after) { pending.delete(key); w.cache[pos.col][idx] = after; return; }
+      pending.delete(key);
+    }
 
-    pending.add(key);
+    const cached = w.cache[pos.col][idx];
+    const before = (event.details && event.details.valueBefore !== undefined && event.details.valueBefore !== '')
+      ? event.details.valueBefore : cached;
+
+    const result = merge(before, after);
+    if (result === null) {
+      w.cache[pos.col][idx] = after;
+      log(`${pos.cell}: "${after}" kept`);
+      return;
+    }
+    pending.set(key, result);
+    w.cache[pos.col][idx] = result;
     await Excel.run(async (ctx) => {
       ctx.workbook.worksheets.getItem(event.worksheetId).getRange(pos.cell).values = [[result]];
       await ctx.sync();
     });
+    log(`${pos.cell}: "${before}" + "${after}" → "${result}"`);
   } catch (err) {
     setStatus('Error: ' + err.message, false);
+    log('Error: ' + err.message);
   }
 }
 
@@ -67,6 +123,7 @@ async function register() {
     const found = [];
     for (const cfg of CONFIG) {
       const ws = ctx.workbook.worksheets.getItemOrNullObject(cfg.sheet);
+      ws.load('id');
       await ctx.sync();
       if (ws.isNullObject) continue;
       const hdr = ws.getRange(`A${cfg.headerRow}:BZ${cfg.headerRow}`);
@@ -74,32 +131,38 @@ async function register() {
       await ctx.sync();
       const cols = new Set(); const names = [];
       hdr.values[0].forEach((v, idx) => {
-        if (cfg.headers.includes(String(v).trim())) { cols.add(idx); names.push(String(v).trim()); }
+        if (cfg.headers.includes(String(v).trim())) { cols.add(idx); names.push(`${String(v).trim()} (${indexToCol(idx)})`); }
       });
       if (!cols.size) continue;
-      watched[cfg.sheet] = { firstRow: cfg.firstRow, cols, names };
+      const w = { name: cfg.sheet, firstRow: cfg.firstRow, lastRow: cfg.lastRow, cols, cache: {} };
+      await refreshCache(ctx, ws, w);
+      watched[ws.id] = w;
       ws.onChanged.add(onChanged);
       found.push(`${cfg.sheet}: ${names.join(', ')}`);
     }
     await ctx.sync();
     const colsEl = document.getElementById('cols');
     if (found.length) {
-      setStatus('Multi-select is ON.', true);
-      if (colsEl) colsEl.textContent = 'Active on — ' + found.join(' | ');
+      setStatus(`Multi-select is ON (v${VERSION}).`, true);
+      if (colsEl) colsEl.textContent = 'Active on: ' + found.join(' | ');
     } else {
       setStatus('No matching columns found in this workbook.', false);
     }
   });
 }
 
-Office.onReady(async (info) => {
-  if (info.host !== Office.HostType.Excel) return;
-  try {
-    if (Office.addin && Office.addin.setStartupBehavior) {
-      await Office.addin.setStartupBehavior(Office.StartupBehavior.load);   // auto-load on next open
+if (typeof module !== 'undefined') module.exports = { merge };
+
+if (typeof Office !== 'undefined') {
+  Office.onReady(async (info) => {
+    if (info.host !== Office.HostType.Excel) return;
+    try {
+      if (Office.addin && Office.addin.setStartupBehavior) {
+        await Office.addin.setStartupBehavior(Office.StartupBehavior.load);   // auto-load on next open
+      }
+      await register();
+    } catch (err) {
+      setStatus('Could not start: ' + err.message, false);
     }
-    await register();
-  } catch (err) {
-    setStatus('Could not start: ' + err.message, false);
-  }
-});
+  });
+}
