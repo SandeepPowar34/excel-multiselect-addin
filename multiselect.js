@@ -5,9 +5,10 @@
  * Keeps its own copy of the watched columns, so it works even when Excel does not report the old value.
  * No data leaves the workbook. Runs in a shared runtime so it keeps listening with the pane closed.
  */
-const VERSION = '1.1';
+const VERSION = '1.2';
 const CONFIG = [
   { sheet: 'Client Master', headerRow: 3, firstRow: 4, lastRow: 2000, headers: ['States Operating In', 'List of Services'] },
+  { sheet: 'Audit Project Tracker', headerRow: 3, firstRow: 4, lastRow: 303, headers: ['Team Lead(s)'] },
 ];
 const SEP = ', ';
 const pending = new Map();   // key -> value we wrote ourselves (skip that echo event)
