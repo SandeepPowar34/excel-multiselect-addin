@@ -5,7 +5,7 @@
  * Keeps its own copy of the watched columns, so it works even when Excel does not report the old value.
  * No data leaves the workbook. Runs in a shared runtime so it keeps listening with the pane closed.
  */
-const VERSION = '1.3';
+const VERSION = '1.4';
 const CONFIG = [
   { sheet: 'Client Master', headerRow: 3, firstRow: 4, lastRow: 2000, headers: ['States Operating In', 'List of Services'] },
   { sheet: 'Audit Project Tracker', headerRow: 3, firstRow: 4, lastRow: 303, headers: ['Team Lead(s)', 'Team Member Allocated'] },
@@ -83,6 +83,11 @@ async function onChanged(event) {
     }
     if (pos.row < w.firstRow || pos.row > w.lastRow || !w.cols.has(pos.col)) return;
     const idx = pos.row - w.firstRow;
+    if (event.source === 'Remote') {             // someone else's edit: their add-in merges it; just keep our copy current
+      const d = event.details;
+      if (d && 'valueAfter' in d) w.cache[pos.col][idx] = String(d.valueAfter ?? '');
+      return;
+    }
     const key = event.worksheetId + '|' + pos.cell;
 
     let after;
