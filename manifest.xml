@@ -6,11 +6,11 @@
            xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
            xsi:type="TaskPaneApp">
   <Id>5e6719d8-7fed-469f-b34b-377c61dc8a15</Id>
-  <Version>1.0.0.0</Version>
+  <Version>1.0.1.0</Version>
   <ProviderName>1layerX</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="Hemsworth Multi-select"/>
-  <Description DefaultValue="Google-Sheets-style multi-select for States Operating In and List of Services."/>
+  <Description DefaultValue="Google-Sheets-style multi-select for States, Services, Team Member Allocated and Team Lead(s)."/>
   <IconUrl DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-32.png"/>
   <HighResolutionIconUrl DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-80.png"/>
   <SupportUrl DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/index.html"/>
@@ -63,7 +63,7 @@
                     <bt:Image size="80" resid="Icon.80"/>
                   </Icon>
                   <Action xsi:type="ShowTaskpane">
-                    <TaskpaneId>MSPane</TaskpaneId>
+                    <TaskpaneId>Office.AutoShowTaskpaneWithDocument</TaskpaneId>
                     <SourceLocation resid="Pane.Url"/>
                   </Action>
                 </Control>

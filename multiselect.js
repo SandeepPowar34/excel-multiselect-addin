@@ -5,11 +5,15 @@
  * Keeps its own copy of the watched columns, so it works even when Excel does not report the old value.
  * No data leaves the workbook. Runs in a shared runtime so it keeps listening with the pane closed.
  */
-const VERSION = '1.2';
+const VERSION = '1.3';
 const CONFIG = [
   { sheet: 'Client Master', headerRow: 3, firstRow: 4, lastRow: 2000, headers: ['States Operating In', 'List of Services'] },
-  { sheet: 'Audit Project Tracker', headerRow: 3, firstRow: 4, lastRow: 303, headers: ['Team Lead(s)'] },
+  { sheet: 'Audit Project Tracker', headerRow: 3, firstRow: 4, lastRow: 303, headers: ['Team Lead(s)', 'Team Member Allocated'] },
+  { sheet: 'Tax Project Tracker', headerRow: 3, firstRow: 4, lastRow: 303, headers: ['Team Member Allocated'] },
+  { sheet: 'Accounting Payroll Project Trac', headerRow: 3, firstRow: 4, lastRow: 303, headers: ['Team Member Allocated'] },
 ];
+// Columns that must wrap so every picked value stays visible (multi-select columns + these).
+const WRAP_ALSO = ['States Operating In', 'List of Services'];
 const SEP = ', ';
 const pending = new Map();   // key -> value we wrote ourselves (skip that echo event)
 const watched = {};          // worksheetId -> { name, firstRow, lastRow, cols: Set, cache: {col: [values]} }
@@ -109,14 +113,40 @@ async function onChanged(event) {
     pending.set(key, result);
     w.cache[pos.col][idx] = result;
     await Excel.run(async (ctx) => {
-      ctx.workbook.worksheets.getItem(event.worksheetId).getRange(pos.cell).values = [[result]];
+      const r = ctx.workbook.worksheets.getItem(event.worksheetId).getRange(pos.cell);
+      r.values = [[result]];
       await ctx.sync();
+      try { r.format.wrapText = true; r.format.autofitRows(); await ctx.sync(); } catch (e) { /* protected sheet: leave as is */ }
     });
     log(`${pos.cell}: "${before}" + "${after}" → "${result}"`);
   } catch (err) {
     setStatus('Error: ' + err.message, false);
     log('Error: ' + err.message);
   }
+}
+
+async function ensureWrap(ctx, ws, cfg, cols) {     // only touches the file when wrapping is missing
+  for (const col of cols) {
+    const L = indexToCol(col);
+    const rng = ws.getRange(`${L}${cfg.firstRow}:${L}${cfg.lastRow}`);
+    rng.format.load('wrapText');
+    await ctx.sync();
+    if (rng.format.wrapText === true) continue;
+    try {
+      rng.format.wrapText = true;
+      rng.format.autofitRows();
+      await ctx.sync();
+      log(`${cfg.sheet} ${L}: wrapping switched on`);
+    } catch (err) { log(`${cfg.sheet} ${L}: could not wrap (${err.message})`); }
+  }
+}
+
+async function autoOpenWithFile() {                // tag this workbook so the add-in opens with it next time
+  const st = Office.context.document.settings;
+  if (st.get('Office.AutoShowTaskpaneWithDocument') === true) return;
+  st.set('Office.AutoShowTaskpaneWithDocument', true);
+  await new Promise(res => st.saveAsync(res));
+  log('This workbook will now open the add-in automatically');
 }
 
 async function register() {
@@ -130,11 +160,14 @@ async function register() {
       const hdr = ws.getRange(`A${cfg.headerRow}:BZ${cfg.headerRow}`);
       hdr.load('values');
       await ctx.sync();
-      const cols = new Set(); const names = [];
+      const cols = new Set(); const names = []; const wrapCols = new Set();
       hdr.values[0].forEach((v, idx) => {
-        if (cfg.headers.includes(String(v).trim())) { cols.add(idx); names.push(`${String(v).trim()} (${indexToCol(idx)})`); }
+        const h = String(v).trim();
+        if (cfg.headers.includes(h)) { cols.add(idx); wrapCols.add(idx); names.push(`${h} (${indexToCol(idx)})`); }
+        else if (WRAP_ALSO.includes(h)) wrapCols.add(idx);
       });
       if (!cols.size) continue;
+      await ensureWrap(ctx, ws, cfg, wrapCols);
       const w = { name: cfg.sheet, firstRow: cfg.firstRow, lastRow: cfg.lastRow, cols, cache: {} };
       await refreshCache(ctx, ws, w);
       watched[ws.id] = w;
@@ -145,6 +178,7 @@ async function register() {
     const colsEl = document.getElementById('cols');
     if (found.length) {
       setStatus(`Multi-select is ON (v${VERSION}).`, true);
+      try { await autoOpenWithFile(); } catch (e) { log('Auto-open not saved: ' + e.message); }
       if (colsEl) colsEl.textContent = 'Active on: ' + found.join(' | ');
     } else {
       setStatus('No matching columns found in this workbook.', false);
