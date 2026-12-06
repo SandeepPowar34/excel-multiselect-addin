@@ -5,15 +5,15 @@
  * Keeps its own copy of the watched columns, so it works even when Excel does not report the old value.
  * No data leaves the workbook. Runs in a shared runtime so it keeps listening with the pane closed.
  */
-const VERSION = '1.8';
+const VERSION = '1.9';
 const CONFIG = [
-  { sheet: 'Client Master', headerRow: 3, firstRow: 4, lastRow: 2000, headers: ['States Operating In', 'List of Services', 'Vertical'] },
-  { sheet: 'Leads Tracker', headerRow: 3, firstRow: 4, lastRow: 300, headers: ['State'] },
-  { sheet: 'Proposal Tracker', headerRow: 3, firstRow: 4, lastRow: 300, headers: ['List of Services'] },
-  { sheet: 'Project Codes Master', headerRow: 4, firstRow: 20, lastRow: 403, headers: ['List of Services'] },
-  { sheet: 'Audit Project Tracker', headerRow: 3, firstRow: 4, lastRow: 303, headers: ['Team Lead(s)', 'Team Member Allocated'] },
-  { sheet: 'Tax Project Tracker', headerRow: 3, firstRow: 4, lastRow: 303, headers: ['Team Member Allocated'] },
-  { sheet: 'Accounting Payroll Project Trac', headerRow: 3, firstRow: 4, lastRow: 303, headers: ['Team Member Allocated'] },
+  { sheet: 'Client Master', headerRow: 3, firstRow: 4, lastRow: 5003, headers: ['States Operating In', 'List of Services', 'Vertical'] },
+  { sheet: 'Leads Tracker', headerRow: 3, firstRow: 4, lastRow: 5003, headers: ['State'] },
+  { sheet: 'Proposal Tracker', headerRow: 3, firstRow: 4, lastRow: 5003, headers: ['List of Services'] },
+  { sheet: 'Project Codes Master', headerRow: 4, firstRow: 20, lastRow: 3003, headers: ['List of Services'] },
+  { sheet: 'Audit Project Tracker', headerRow: 3, firstRow: 4, lastRow: 5003, headers: ['Team Lead(s)', 'Team Member Allocated'] },
+  { sheet: 'Tax Project Tracker', headerRow: 3, firstRow: 4, lastRow: 5003, headers: ['Team Member Allocated'] },
+  { sheet: 'Accounting Payroll Project Trac', headerRow: 3, firstRow: 4, lastRow: 5003, headers: ['Team Member Allocated'] },
 ];
 // Columns that must wrap so every picked value stays visible (multi-select columns + these).
 const WRAP_ALSO = ['States Operating In', 'List of Services'];
