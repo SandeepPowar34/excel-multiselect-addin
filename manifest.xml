@@ -6,11 +6,11 @@
            xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
            xsi:type="TaskPaneApp">
   <Id>5e6719d8-7fed-469f-b34b-377c61dc8a15</Id>
-  <Version>1.0.1.0</Version>
+  <Version>1.0.2.0</Version>
   <ProviderName>1layerX</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
-  <DisplayName DefaultValue="Hemsworth Multi-select"/>
-  <Description DefaultValue="Google-Sheets-style multi-select for States, Services, Team Member Allocated and Team Lead(s)."/>
+  <DisplayName DefaultValue="Hemsworth"/>
+  <Description DefaultValue="Multi-select dropdowns and the Submit plan, Submit approvals and Submit timesheet buttons."/>
   <IconUrl DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-32.png"/>
   <HighResolutionIconUrl DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-80.png"/>
   <SupportUrl DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/index.html"/>
@@ -42,6 +42,7 @@
             <Description resid="GetStarted.Desc"/>
             <LearnMoreUrl resid="Pane.Url"/>
           </GetStarted>
+          <FunctionFile resid="Pane.Url"/>
           <ExtensionPoint xsi:type="PrimaryCommandSurface">
             <OfficeTab id="TabHome">
               <Group id="MS.Group">
@@ -68,6 +69,59 @@
                   </Action>
                 </Control>
               </Group>
+              <Group id="HW.Group">
+                <Label resid="Submit.Group"/>
+                <Icon>
+                  <bt:Image size="16" resid="Icon.16"/>
+                  <bt:Image size="32" resid="Icon.32"/>
+                  <bt:Image size="80" resid="Icon.80"/>
+                </Icon>
+                <Control xsi:type="Button" id="HW.submitPlan">
+                  <Label resid="submitPlan.Label"/>
+                  <Supertip>
+                    <Title resid="submitPlan.Label"/>
+                    <Description resid="submitPlan.Tip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16"/>
+                    <bt:Image size="32" resid="Icon.32"/>
+                    <bt:Image size="80" resid="Icon.80"/>
+                  </Icon>
+                  <Action xsi:type="ExecuteFunction">
+                    <FunctionName>submitPlan</FunctionName>
+                  </Action>
+                </Control>
+                <Control xsi:type="Button" id="HW.submitApprovals">
+                  <Label resid="submitApprovals.Label"/>
+                  <Supertip>
+                    <Title resid="submitApprovals.Label"/>
+                    <Description resid="submitApprovals.Tip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16"/>
+                    <bt:Image size="32" resid="Icon.32"/>
+                    <bt:Image size="80" resid="Icon.80"/>
+                  </Icon>
+                  <Action xsi:type="ExecuteFunction">
+                    <FunctionName>submitApprovals</FunctionName>
+                  </Action>
+                </Control>
+                <Control xsi:type="Button" id="HW.submitTimesheet">
+                  <Label resid="submitTimesheet.Label"/>
+                  <Supertip>
+                    <Title resid="submitTimesheet.Label"/>
+                    <Description resid="submitTimesheet.Tip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16"/>
+                    <bt:Image size="32" resid="Icon.32"/>
+                    <bt:Image size="80" resid="Icon.80"/>
+                  </Icon>
+                  <Action xsi:type="ExecuteFunction">
+                    <FunctionName>submitTimesheet</FunctionName>
+                  </Action>
+                </Control>
+              </Group>
             </OfficeTab>
           </ExtensionPoint>
         </DesktopFormFactor>
@@ -86,10 +140,17 @@
         <bt:String id="GetStarted.Title" DefaultValue="Multi-select is ready"/>
         <bt:String id="Group.Label" DefaultValue="Multi-select"/>
         <bt:String id="Button.Label" DefaultValue="Multi-select"/>
+        <bt:String id="Submit.Group" DefaultValue="Hemsworth"/>
+        <bt:String id="submitPlan.Label" DefaultValue="Submit plan"/>
+        <bt:String id="submitApprovals.Label" DefaultValue="Submit approvals"/>
+        <bt:String id="submitTimesheet.Label" DefaultValue="Submit timesheet"/>
       </bt:ShortStrings>
       <bt:LongStrings>
         <bt:String id="GetStarted.Desc" DefaultValue="Pick values from the dropdown in States Operating In or List of Services; each pick adds to the cell, picking again removes it."/>
         <bt:String id="Button.Tip" DefaultValue="Shows the multi-select status panel."/>
+        <bt:String id="submitPlan.Tip" DefaultValue="Saves the Capacity Planner plan to Plan Data."/>
+        <bt:String id="submitApprovals.Tip" DefaultValue="Saves the decisions on the Approvals tab."/>
+        <bt:String id="submitTimesheet.Tip" DefaultValue="Sends this date's timesheet to your Team Lead."/>
       </bt:LongStrings>
     </Resources>
   </VersionOverrides>

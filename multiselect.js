@@ -5,7 +5,7 @@
  * Keeps its own copy of the watched columns, so it works even when Excel does not report the old value.
  * No data leaves the workbook. Runs in a shared runtime so it keeps listening with the pane closed.
  */
-const VERSION = '1.9';
+const VERSION = '2.0';
 const CONFIG = [
   { sheet: 'Client Master', headerRow: 3, firstRow: 4, lastRow: 5003, headers: ['States Operating In', 'List of Services', 'Vertical'] },
   { sheet: 'Leads Tracker', headerRow: 3, firstRow: 4, lastRow: 5003, headers: ['State'] },
