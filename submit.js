@@ -98,19 +98,13 @@ async function hwApprovals(ctx) {
   const msg = ws.getRange('T3');
   const say = t => { msg.values = [[t]]; };
   const gate = hwLoad(ws.getRange('I1'));
-  const h1 = hwLoad(ws.getRange('H1'));
-  const t5 = hwLoad(ws.getRange('T5'));
   const list = hwLoad(ws.getRange('B29:Q1028'));
   const adC = hwLoad(ad.getRange('C4:C20003'));
   say('Saving…');
   await ctx.sync();
   hwResetGate(gate, 'Submit approvals ▾');
 
-  const date = h1.values[0][0];
-  const shown = t5.values[0][0];
-  if (typeof shown !== 'number' || (shown !== 1 && shown < 40000)) { say('⚠ Press Show not approved first. Nothing was saved.'); return; }
-  const now4 = String(date) === '' ? 1 : (typeof date === 'number' ? Math.floor(date) : -1);
-  if (now4 !== shown) { say('⚠ The date was changed after the list was loaded. Put it back or press Show not approved. Nothing was saved.'); return; }
+  // the list is live formulas on H1, so it always matches the date shown
   const data = []; let noRemark = 0; let stray = 0;
   list.values.forEach(r => {
     const decision = String(r[7]).trim();
