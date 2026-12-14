@@ -24,6 +24,15 @@ function hwResetGate(cell, idle) {
   if (String(cell.values[0][0]).trim().indexOf(HW_GO) === 0) cell.values = [[idle]];
 }
 
+// message next to the tab title, with the time so a new click is always visible
+function hwSay(ws, addr, text, good) {
+  const c = ws.getRange(addr);
+  c.values = [[`${text}  (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`]];
+  c.format.font.color = good ? '#2E7D32' : '#C00000';
+  c.format.font.bold = true;
+  c.format.font.size = 14;
+}
+
 /* sheets may be protected (no password): open them for the write and close them again */
 async function hwOpen(ctx, sheets) {
   sheets.forEach(s => s.protection.load('protected,options'));
@@ -43,9 +52,8 @@ async function hwPlan(ctx) {
   const form = hwLoad(ws.getRange('B10:Q22'));
   const close = await hwOpen(ctx, [ws, pd]);
   const say = (t, good) => {
-    const msg = ws.getRange('B23');
-    msg.values = [[t]];
-    msg.format.font.color = good ? '#2E7D32' : '#C00000';
+    hwSay(ws, 'F1', t, good);
+    ws.getRange('B23').values = [['']];
     close();
   };
 
@@ -66,25 +74,36 @@ async function hwPlan(ctx) {
   used.load('rowIndex,rowCount');
   await ctx.sync();
   const start = used.isNullObject ? 4 : used.rowIndex + used.rowCount + 1;
-  // formulas come from the last saved row (row 4 when nothing is saved yet)
-  const head = pd.getRange(start > 4 ? `B${start - 1}:T${start - 1}` : 'B4:T4');
-  head.load('formulas');
-  await ctx.sync();
   const end = start + data.length - 1;
   const stamp = hwNowIST();
-  if (start > 4) {
-    pd.getRange(`B${start}:T${end}`).copyFrom(pd.getRange(`B${start - 1}:T${start - 1}`), 'Formats');
-    head.formulas[0].forEach((f, i) => {
-      if (String(f).charAt(0) !== '=') return;
-      const L = String.fromCharCode(66 + i);
-      pd.getRange(`${L}${start}:${L}${end}`).copyFrom(pd.getRange(`${L}${start - 1}`), 'Formulas');
-    });
-  }
+  // formulas come from the lowest row that has them; any saved row without them gets them too
+  const marks = pd.getRange(`B4:B${Math.max(4, start - 1)}`);
+  marks.load('formulas');
+  const inputs = pd.getRange(`C4:C${Math.max(4, start - 1)}`);
+  inputs.load('values');
+  await ctx.sync();
+  let from = 0; const bare = [];
+  marks.formulas.forEach((f, i) => {
+    if (String(f[0]).charAt(0) === '=') from = i + 4;
+    else if (String(inputs.values[i][0]) !== '') bare.push(i + 4);
+  });
+  if (!from) { say('⚠ Plan Data has no formula row. Nothing was saved.', false); return; }
+  const head = pd.getRange(`B${from}:T${from}`);
+  head.load('formulas');
+  await ctx.sync();
+  const fill = (first, last) => head.formulas[0].forEach((f, i) => {
+    if (String(f).charAt(0) !== '=') return;
+    const L = String.fromCharCode(66 + i);
+    pd.getRange(`${L}${first}:${L}${last}`).copyFrom(pd.getRange(`${L}${from}`), 'Formulas');
+  });
+  pd.getRange(`B${start}:T${end}`).copyFrom(pd.getRange(`B${from}:T${from}`), 'Formats');
+  fill(start, end);
+  bare.forEach(r => fill(r, r));
   pd.getRange(`C${start}:H${end}`).values = data;
   pd.getRange(`O${start}:O${end}`).values = rem;
   pd.getRange(`Q${start}:Q${end}`).values = data.map(() => [stamp]);
   ['B10:D22', 'J10:N22', 'H25:I25'].forEach(a => ws.getRange(a).clear('Contents'));
-  say(`✓ Saved ${data.length} row(s)${over > 0 ? `, ${over} over 8 h` : ''}.`, true);
+  say(`✓ Submitted ${data.length} row(s)${over > 0 ? `, ${over} over 8 h` : ''}`, true);
 }
 
 /* ---------------- Approvals + Need Clarification → Approval Data (newest on top) ---------------- */
@@ -96,7 +115,15 @@ async function hwApprovals(ctx) {
   // marker in A1: kind|first row|decision column|remark column|set-every-line cell|submit cell|message cell
   const g1 = hwLoad(ap.getRange('A1'));
   const g2 = hwLoad(nc.getRange('A1'));
+  const active = wb.worksheets.getActiveWorksheet();
+  active.load('name');
+  const sheets = wb.worksheets;
+  sheets.load('items/name');
   await ctx.sync();
+  const useAp = active.name !== 'Need Clarification';
+  const useNc = active.name !== 'Approvals';
+  const trackerName = sheets.items.map(x => x.name).filter(n => /Project Trac/.test(n))[0];
+  const tracker = trackerName ? hwLoad(sheets.getItem(trackerName).getRange('A3:H5003')) : null;
   const ma = String(g1.values[0][0]).split('|');
   const mn = String(g2.values[0][0]).split('|');
   const isTax = ma[4] !== '';
@@ -116,12 +143,25 @@ async function hwApprovals(ctx) {
   const bulkR = isTax ? hwLoad(ap.getRange(ma[4].split(':')[0])) : null;
   const close = await hwOpen(ctx, [ap, nc, ad]);
   const say = (t, good) => {
-    [ap, nc].forEach(s => {
-      const c = s.getRange('B3');
-      c.values = [[t]];
-      c.format.font.color = good ? '#2E7D32' : '#C00000';
+    [[ap, useAp], [nc, useNc]].forEach(([sh, used]) => {
+      if (!used) return;
+      hwSay(sh, 'D1', t, good);
+      sh.getRange('B3').values = [['']];
     });
     close();
+  };
+  // client and service by project number; old numbers like 270001-3000 are read as 270001
+  const byProject = {};
+  if (tracker) {
+    const head = tracker.values[0].map(x => String(x).trim());
+    const p = head.indexOf('Project Number'); const c = head.indexOf('Client Name'); const sv = head.indexOf('Service Name');
+    tracker.values.slice(1).forEach(r => { if (String(r[p]) !== '') byProject[String(r[p])] = [String(r[c]), String(r[sv])]; });
+  }
+  const names = (project, client, service) => {
+    const hit = byProject[String(project).split('-')[0]];
+    const clean = v => (String(v) === '0' ? '' : String(v));
+    if (hit) return [hit[0], hit[1]];
+    return [clean(client) || (/^HWI/.test(String(project)) ? 'Internal' : ''), clean(service) || (/^HWI/.test(String(project)) ? 'Internal' : '')];
   };
 
   // Approval Data row: date, member, type, project, client, service, activity, hours, decision, remarks, stamp, key, history
@@ -142,11 +182,12 @@ async function hwApprovals(ctx) {
       if (d === '' && bulk !== '') d = bulk;
       if (!has || d === '') { stray++; continue; }
       if (d !== 'Approved' && m === '') { noRemark++; continue; }
-      data.push([Number(r[7]), String(r[0]), String(r[3]), String(r[5]), String(r[6]), String(r[4]), String(r[8]), Number(r[1]), d, m, 0, String(r[2]), history]);
+      const [client, service] = names(r[5], r[6], r[4]);
+      data.push([Number(r[7]), String(r[0]), String(r[3]), String(r[5]), client, service, String(r[8]), Number(r[1]), d, m, 0, String(r[2]), history]);
     }
   };
-  read(A, bulkR ? String(bulkR.values[0][0]).trim() : '', 'First');
-  read(N, '', 'After clarification');
+  if (useAp) read(A, bulkR ? String(bulkR.values[0][0]).trim() : '', 'First');
+  if (useNc) read(N, '', 'After clarification');
   if (noRemark > 0) { say(`⚠ ${noRemark} row(s) marked Need clarification have no remark. Add it, then submit again. Nothing was saved.`, false); return; }
   if (stray > 0) { say(`⚠ ${stray} row(s) have a remark without a Decision, or sit on an empty row. Fix them, then submit again. Nothing was saved.`, false); return; }
   if (data.length === 0) { say('⚠ Nothing to save. Pick a Decision for at least one row.', false); return; }
@@ -159,13 +200,17 @@ async function hwApprovals(ctx) {
   ad.getRange(`B4:N${end}`).values = data;
   ad.getRange(`B4:B${end}`).numberFormat = data.map(() => ['dd-mmm-yyyy']);
   ad.getRange(`L4:L${end}`).numberFormat = data.map(() => ['dd-mmm-yyyy hh:mm']);
-  ap.getRange(`${ma[2]}${a0}:${lastCol}${a0 + 499}`).clear('Contents');
-  ap.getRange(`AQ${a0}:AQ${a0 + 499}`).clear('Contents');
-  (isTax ? ['L22:M22', 'H1', 'J1'] : ['H1']).forEach(x => ap.getRange(x).clear('Contents'));
-  nc.getRange(`${mn[2]}${n0}:${mn[3]}${n0 + 499}`).clear('Contents');
-  nc.getRange(`AQ${n0}:AQ${n0 + 499}`).clear('Contents');
+  if (useAp) {
+    ap.getRange(`${ma[2]}${a0}:${lastCol}${a0 + 499}`).clear('Contents');
+    ap.getRange(`AQ${a0}:AQ${a0 + 499}`).clear('Contents');
+    (isTax ? ['L22:M22', 'H1', 'J1'] : ['H1']).forEach(x => ap.getRange(x).clear('Contents'));
+  }
+  if (useNc) {
+    nc.getRange(`${mn[2]}${n0}:${mn[3]}${n0 + 499}`).clear('Contents');
+    nc.getRange(`AQ${n0}:AQ${n0 + 499}`).clear('Contents');
+  }
   const okN = data.filter(r => r[8] === 'Approved').length;
-  say(`✓ Saved: ${okN} approved, ${data.length - okN} need clarification.`, true);
+  say(`✓ Submitted: ${okN} approved, ${data.length - okN} need clarification`, true);
 }
 
 /* ---------------- member Timesheet → Billable / Non-Billable / Submit log ---------------- */
@@ -330,7 +375,7 @@ async function hwTimesheet(ctx) {
 }
 
 /* ---------------- ribbon wiring ---------------- */
-const HW_NOTE = { 'Capacity Planner': 'B23', 'Approvals': 'B3' };
+const HW_NOTE = { 'Capacity Planner': 'F1', 'Approvals': 'D1' };
 function hwCommand(fn, sheetName) {
   return async (event) => {
     if (hwBusy) { event.completed(); return; }
@@ -341,14 +386,24 @@ function hwCommand(fn, sheetName) {
         await ctx.sync();
         if (ws.isNullObject) return; // button pressed in a workbook without that tab
         const note = HW_NOTE[sheetName];
-        if (note) { ws.getRange(note).values = [['Saving…']]; await ctx.sync(); }
+        if (note) {
+          let target = ws;
+          if (sheetName === 'Approvals') {
+            const act = ctx.workbook.worksheets.getActiveWorksheet();
+            act.load('name');
+            await ctx.sync();
+            if (act.name === 'Need Clarification') target = act;
+          }
+          hwSay(target, note, 'Saving…', true);
+          await ctx.sync();
+        }
         await fn(ctx);
         await ctx.sync();
       });
     } catch (e) {
       try {
         await Excel.run(async ctx => {
-          const cell = { 'Capacity Planner': 'B23', 'Approvals': 'B3', 'Need Clarification': 'B3', 'Timesheet': 'P10' }[sheetName];
+          const cell = { 'Capacity Planner': 'F1', 'Approvals': 'D1', 'Need Clarification': 'D1', 'Timesheet': 'P10' }[sheetName];
           ctx.workbook.worksheets.getItem(sheetName).getRange(cell).values = [['⚠ Could not save: ' + e.message]];
           await ctx.sync();
         });
