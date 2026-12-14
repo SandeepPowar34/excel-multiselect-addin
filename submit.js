@@ -30,7 +30,18 @@ function hwSay(ws, addr, text, good) {
   c.values = [[`${text}  (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`]];
   c.format.font.color = good ? '#2E7D32' : '#C00000';
   c.format.font.bold = true;
-  c.format.font.size = 14;
+  c.format.font.size = 13;
+}
+
+// where the message goes: just above the table the user is working in
+async function hwSpot(ctx, ws, name) {
+  if (name === 'Capacity Planner') return 'D8';
+  if (name === 'Need Clarification') return 'C6';
+  if (name === 'Timesheet') return 'P10';
+  const meta = ws.getRange('A1');
+  meta.load('values');
+  await ctx.sync();
+  return String(meta.values[0][0]).split('|')[4] ? 'G22' : 'D43';
 }
 
 /* sheets may be protected (no password): open them for the write and close them again */
@@ -52,7 +63,8 @@ async function hwPlan(ctx) {
   const form = hwLoad(ws.getRange('B10:Q22'));
   const close = await hwOpen(ctx, [ws, pd]);
   const say = (t, good) => {
-    hwSay(ws, 'F1', t, good);
+    hwSay(ws, 'D8', t, good);
+    ws.getRange('F1').values = [['']];
     ws.getRange('B23').values = [['']];
     close();
   };
@@ -145,7 +157,8 @@ async function hwApprovals(ctx) {
   const say = (t, good) => {
     [[ap, useAp], [nc, useNc]].forEach(([sh, used]) => {
       if (!used) return;
-      hwSay(sh, 'D1', t, good);
+      hwSay(sh, sh === nc ? 'C6' : (isTax ? 'G22' : 'D43'), t, good);
+      sh.getRange('D1').values = [['']];
       sh.getRange('B3').values = [['']];
     });
     close();
@@ -188,9 +201,9 @@ async function hwApprovals(ctx) {
   };
   if (useAp) read(A, bulkR ? String(bulkR.values[0][0]).trim() : '', 'First');
   if (useNc) read(N, '', 'After clarification');
-  if (noRemark > 0) { say(`⚠ ${noRemark} row(s) marked Need clarification have no remark. Add it, then submit again. Nothing was saved.`, false); return; }
-  if (stray > 0) { say(`⚠ ${stray} row(s) have a remark without a Decision, or sit on an empty row. Fix them, then submit again. Nothing was saved.`, false); return; }
-  if (data.length === 0) { say('⚠ Nothing to save. Pick a Decision for at least one row.', false); return; }
+  if (noRemark > 0) { say(`⚠ NOT SAVED: type a remark on the ${noRemark} red row(s)`, false); return; }
+  if (stray > 0) { say(`⚠ NOT SAVED: ${stray} remark(s) have no Decision`, false); return; }
+  if (data.length === 0) { say('⚠ NOT SAVED: pick a Decision first', false); return; }
 
   const stamp = hwNowIST();
   data.forEach(r => { r[10] = stamp; });
@@ -375,7 +388,6 @@ async function hwTimesheet(ctx) {
 }
 
 /* ---------------- ribbon wiring ---------------- */
-const HW_NOTE = { 'Capacity Planner': 'F1', 'Approvals': 'D1' };
 function hwCommand(fn, sheetName) {
   return async (event) => {
     if (hwBusy) { event.completed(); return; }
@@ -385,17 +397,17 @@ function hwCommand(fn, sheetName) {
         const ws = ctx.workbook.worksheets.getItemOrNullObject(sheetName);
         await ctx.sync();
         if (ws.isNullObject) return; // button pressed in a workbook without that tab
-        const note = HW_NOTE[sheetName];
-        if (note) {
-          let target = ws;
-          if (sheetName === 'Approvals') {
-            const act = ctx.workbook.worksheets.getActiveWorksheet();
-            act.load('name');
-            await ctx.sync();
-            if (act.name === 'Need Clarification') target = act;
-          }
+        let target = ws; let where = sheetName;
+        if (sheetName === 'Approvals') {
+          const act = ctx.workbook.worksheets.getActiveWorksheet();
+          act.load('name');
+          await ctx.sync();
+          if (act.name === 'Need Clarification') { target = act; where = act.name; }
+        }
+        if (sheetName !== 'Timesheet') {
+          const spot = await hwSpot(ctx, target, where);
           const lock = await hwOpen(ctx, [target]);
-          hwSay(target, note, 'Saving…', true);
+          hwSay(target, spot, 'Saving…', true);
           lock();
           await ctx.sync();
         }
@@ -405,12 +417,12 @@ function hwCommand(fn, sheetName) {
     } catch (e) {
       try {
         await Excel.run(async ctx => {
-          const cell = { 'Capacity Planner': 'F1', 'Approvals': 'D1', 'Need Clarification': 'D1', 'Timesheet': 'P10' }[sheetName];
-          let target = ctx.workbook.worksheets.getItem(sheetName);
+          let target = ctx.workbook.worksheets.getItem(sheetName); let where = sheetName;
           const act = ctx.workbook.worksheets.getActiveWorksheet();
           act.load('name');
           await ctx.sync();
-          if (sheetName === 'Approvals' && act.name === 'Need Clarification') target = act;
+          if (sheetName === 'Approvals' && act.name === 'Need Clarification') { target = act; where = act.name; }
+          const cell = await hwSpot(ctx, target, where);
           const lock = await hwOpen(ctx, [target]);
           target.getRange(cell).values = [['⚠ Could not save: ' + e.message]];
           lock();
