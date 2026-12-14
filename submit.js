@@ -64,10 +64,12 @@ async function hwPlan(ctx) {
   // add under the last saved row: nothing is moved, and only the new rows get formulas
   const used = pd.getRange('C4:C20003').getUsedRangeOrNullObject(true);
   used.load('rowIndex,rowCount');
-  const head = pd.getRange('B4:T4');
-  head.load('formulas');
   await ctx.sync();
   const start = used.isNullObject ? 4 : used.rowIndex + used.rowCount + 1;
+  // formulas come from the last saved row (row 4 when nothing is saved yet)
+  const head = pd.getRange(start > 4 ? `B${start - 1}:T${start - 1}` : 'B4:T4');
+  head.load('formulas');
+  await ctx.sync();
   const end = start + data.length - 1;
   const stamp = hwNowIST();
   if (start > 4) {
