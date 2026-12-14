@@ -61,22 +61,26 @@ async function hwPlan(ctx) {
   if (bad > 0) { say(`⚠ ${bad} row(s) have a ⚠ in Check. Fix them, then submit again. Nothing was saved.`, false); return; }
   if (data.length === 0) { say('⚠ Nothing to save. Fill Team member, Date, Project Number and Hours.', false); return; }
 
-  // open rows under the header; formats and formulas come from the row that moved down (same sheet)
-  const stamp = hwNowIST();
-  const end = 3 + data.length;
-  pd.getRange(`4:${end}`).insert('Down');
-  pd.getRange(`B4:T${end}`).copyFrom(pd.getRange(`B${end + 1}:T${end + 1}`), 'Formats');
-  const below = pd.getRange(`B${end + 1}:T${end + 1}`);
-  below.load('formulas');
+  // add under the last saved row: nothing is moved, and only the new rows get formulas
+  const used = pd.getRange('C4:C20003').getUsedRangeOrNullObject(true);
+  used.load('rowIndex,rowCount');
+  const head = pd.getRange('B4:T4');
+  head.load('formulas');
   await ctx.sync();
-  below.formulas[0].forEach((f, i) => {
-    if (String(f).charAt(0) !== '=') return;
-    const L = String.fromCharCode(66 + i);
-    pd.getRange(`${L}4:${L}${end}`).copyFrom(pd.getRange(`${L}${end + 1}`), 'Formulas');
-  });
-  pd.getRange(`C4:H${end}`).values = data;
-  pd.getRange(`O4:O${end}`).values = rem;
-  pd.getRange(`Q4:Q${end}`).values = data.map(() => [stamp]);
+  const start = used.isNullObject ? 4 : used.rowIndex + used.rowCount + 1;
+  const end = start + data.length - 1;
+  const stamp = hwNowIST();
+  if (start > 4) {
+    pd.getRange(`B${start}:T${end}`).copyFrom(pd.getRange(`B${start - 1}:T${start - 1}`), 'Formats');
+    head.formulas[0].forEach((f, i) => {
+      if (String(f).charAt(0) !== '=') return;
+      const L = String.fromCharCode(66 + i);
+      pd.getRange(`${L}${start}:${L}${end}`).copyFrom(pd.getRange(`${L}${start - 1}`), 'Formulas');
+    });
+  }
+  pd.getRange(`C${start}:H${end}`).values = data;
+  pd.getRange(`O${start}:O${end}`).values = rem;
+  pd.getRange(`Q${start}:Q${end}`).values = data.map(() => [stamp]);
   ['B10:D22', 'J10:N22', 'H25:I25'].forEach(a => ws.getRange(a).clear('Contents'));
   say(`✓ Saved ${data.length} row(s)${over > 0 ? `, ${over} over 8 h` : ''}.`, true);
 }
@@ -324,6 +328,7 @@ async function hwTimesheet(ctx) {
 }
 
 /* ---------------- ribbon wiring ---------------- */
+const HW_NOTE = { 'Capacity Planner': 'B23', 'Approvals': 'B3' };
 function hwCommand(fn, sheetName) {
   return async (event) => {
     if (hwBusy) { event.completed(); return; }
@@ -333,6 +338,8 @@ function hwCommand(fn, sheetName) {
         const ws = ctx.workbook.worksheets.getItemOrNullObject(sheetName);
         await ctx.sync();
         if (ws.isNullObject) return; // button pressed in a workbook without that tab
+        const note = HW_NOTE[sheetName];
+        if (note) { ws.getRange(note).values = [['Saving…']]; await ctx.sync(); }
         await fn(ctx);
         await ctx.sync();
       });
