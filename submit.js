@@ -183,7 +183,7 @@ async function hwApprovals(ctx) {
       if (!has || d === '') { stray++; continue; }
       if (d !== 'Approved' && m === '') { noRemark++; continue; }
       const [client, service] = names(r[5], r[6], r[4]);
-      data.push([Number(r[7]), String(r[0]), String(r[3]), String(r[5]), client, service, String(r[8]), Number(r[1]), d, m, 0, String(r[2]), history]);
+      data.push([Number(r[7]), String(r[0]), String(r[3]), String(r[5]), client, service, String(r[8]) === '0' ? '' : String(r[8]), Number(r[1]), d, m, 0, String(r[2]), history]);
     }
   };
   if (useAp) read(A, bulkR ? String(bulkR.values[0][0]).trim() : '', 'First');
@@ -394,7 +394,9 @@ function hwCommand(fn, sheetName) {
             await ctx.sync();
             if (act.name === 'Need Clarification') target = act;
           }
+          const lock = await hwOpen(ctx, [target]);
           hwSay(target, note, 'Saving…', true);
+          lock();
           await ctx.sync();
         }
         await fn(ctx);
@@ -404,7 +406,14 @@ function hwCommand(fn, sheetName) {
       try {
         await Excel.run(async ctx => {
           const cell = { 'Capacity Planner': 'F1', 'Approvals': 'D1', 'Need Clarification': 'D1', 'Timesheet': 'P10' }[sheetName];
-          ctx.workbook.worksheets.getItem(sheetName).getRange(cell).values = [['⚠ Could not save: ' + e.message]];
+          let target = ctx.workbook.worksheets.getItem(sheetName);
+          const act = ctx.workbook.worksheets.getActiveWorksheet();
+          act.load('name');
+          await ctx.sync();
+          if (sheetName === 'Approvals' && act.name === 'Need Clarification') target = act;
+          const lock = await hwOpen(ctx, [target]);
+          target.getRange(cell).values = [['⚠ Could not save: ' + e.message]];
+          lock();
           await ctx.sync();
         });
       } catch (e2) { /* nothing more to do */ }
@@ -415,7 +424,7 @@ function hwCommand(fn, sheetName) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { hwLayout, hwFmt, hwDone, hwPlan, hwApprovals };
+if (typeof module !== 'undefined') module.exports = { hwLayout, hwFmt, hwDone, hwPlan, hwApprovals, hwCommand };
 
 if (typeof Office !== 'undefined') {
   Office.onReady(() => {
