@@ -24,109 +24,142 @@ function hwResetGate(cell, idle) {
   if (String(cell.values[0][0]).trim().indexOf(HW_GO) === 0) cell.values = [[idle]];
 }
 
+/* sheets may be protected (no password): open them for the write and close them again */
+async function hwOpen(ctx, sheets) {
+  sheets.forEach(s => s.protection.load('protected,options'));
+  await ctx.sync();
+  const locked = sheets.filter(s => s.protection.protected);
+  const opts = locked.map(s => s.protection.options);
+  locked.forEach(s => s.protection.unprotect());
+  return () => locked.forEach((s, i) => s.protection.protect(opts[i]));
+}
+
 /* ---------------- Capacity Planner → Plan Data (newest on top) ---------------- */
 async function hwPlan(ctx) {
   const wb = ctx.workbook;
   const ws = wb.worksheets.getItem('Capacity Planner');
   const pd = wb.worksheets.getItem('Plan Data');
-  const msg = ws.getRange('B23');
+  // B member, C date, D project, J hours, K activity, M remarks, O check
+  const form = hwLoad(ws.getRange('B10:Q22'));
+  const close = await hwOpen(ctx, [ws, pd]);
   const say = (t, good) => {
+    const msg = ws.getRange('B23');
     msg.values = [[t]];
     msg.format.font.color = good ? '#2E7D32' : '#C00000';
-    msg.format.font.bold = true;
+    close();
   };
-  const gate = hwLoad(ws.getRange('Q1'));
-  const b6 = hwLoad(ws.getRange('B6'));
-  const f6 = hwLoad(ws.getRange('F6'));
-  const form = hwLoad(ws.getRange('B15:O22'));
-  const pdC = hwLoad(pd.getRange('C4:C5003'));
-  const head = pd.getRange('B4:T4'); head.load('formulas');
-  say('Saving…', true);
-  await ctx.sync();
-  hwResetGate(gate, 'Submit plan ▾');
 
-  const proj = String(b6.values[0][0]).trim();
-  const client = String(f6.values[0][0]).trim();
-  if (proj === '' || client === '') { say('⚠ Pick a project first. Nothing was saved.', false); return; }
-  const data = []; const rem = []; let bad = 0;
+  const data = []; const rem = []; let bad = 0; let over = 0;
   form.values.forEach(r => {
-    const filled = String(r[1]) !== '' || String(r[2]) !== '' || String(r[3]) !== '';
-    if (!filled) return;
-    if (String(r[13]).indexOf('✓') !== 0) { bad++; return; }
-    data.push([proj, String(r[0]), String(r[6]), Number(r[1]), Number(r[2]), Number(r[5])]);
-    rem.push(String(r[8]));
+    if (String(r[0]) === '' && String(r[1]) === '' && String(r[2]) === '' && String(r[8]) === '') return;
+    const c = String(r[13]);
+    if (c.indexOf('✓') !== 0 && c.indexOf('ℹ') !== 0) { bad++; return; }
+    if (c.indexOf('ℹ') === 0) over++;
+    data.push([Number(r[2]), String(r[0]), String(r[9]), Number(r[1]), Number(r[1]), Number(r[8])]);
+    rem.push([String(r[11])]);
   });
-  if (bad > 0) { say(`⚠ ${bad} row(s) show a warning in Check. Fix them, then press Submit plan again. Nothing was saved.`, false); return; }
-  if (data.length === 0) { say('⚠ Nothing to save. Fill Planned Start Date, Planned End Date and Hours / Day for at least one person.', false); return; }
-  let last = 0;
-  pdC.values.forEach((r, i) => { if (String(r[0]) !== '') last = i + 1; });
-  if (last + data.length > 5000) { say('⚠ Plan Data is full (5000 rows). Ask for more rows. Nothing was saved.', false); return; }
+  if (bad > 0) { say(`⚠ ${bad} row(s) have a ⚠ in Check. Fix them, then submit again. Nothing was saved.`, false); return; }
+  if (data.length === 0) { say('⚠ Nothing to save. Fill Team member, Date, Project Number and Hours.', false); return; }
 
-  const NC = 19; // B..T
-  const isF = head.formulas[0].map(f => String(f).charAt(0) === '=');
-  let old = [];
-  if (last > 0) {
-    const oldRg = hwLoad(pd.getRange(`B4:T${3 + last}`));
-    await ctx.sync();
-    old = oldRg.values;
-  }
+  // open rows under the header; formats and formulas come from the row that moved down (same sheet)
   const stamp = hwNowIST();
-  const fresh = data.map((d, i) => {
-    const r = new Array(NC).fill('');
-    for (let k = 0; k < 6; k++) r[1 + k] = d[k]; // C..H
-    r[13] = rem[i]; // O
-    r[15] = stamp;  // Q
-    return r;
+  const end = 3 + data.length;
+  pd.getRange(`4:${end}`).insert('Down');
+  pd.getRange(`B4:T${end}`).copyFrom(pd.getRange(`B${end + 1}:T${end + 1}`), 'Formats');
+  const below = pd.getRange(`B${end + 1}:T${end + 1}`);
+  below.load('formulas');
+  await ctx.sync();
+  below.formulas[0].forEach((f, i) => {
+    if (String(f).charAt(0) !== '=') return;
+    const L = String.fromCharCode(66 + i);
+    pd.getRange(`${L}4:${L}${end}`).copyFrom(pd.getRange(`${L}${end + 1}`), 'Formulas');
   });
-  const all = fresh.concat(old);
-  if (!isF[0]) all.forEach((r, i) => { r[0] = i + 1; }); // S. No
-  for (let c = 0; c < NC; c++) {
-    if (isF[c]) continue;
-    const letter = String.fromCharCode(66 + c);
-    pd.getRange(`${letter}4:${letter}${3 + all.length}`).values = all.map(r => [r[c]]);
-  }
-  ['C15:E22', 'H15:I22', 'J15:N22'].forEach(a => ws.getRange(a).clear(Excel.ClearApplyTo.contents));
-  ws.getRange('B6').values = [['']];
-  msg.values = [['']];
+  pd.getRange(`C4:H${end}`).values = data;
+  pd.getRange(`O4:O${end}`).values = rem;
+  pd.getRange(`Q4:Q${end}`).values = data.map(() => [stamp]);
+  ['B10:D22', 'J10:N22', 'H25:I25'].forEach(a => ws.getRange(a).clear('Contents'));
+  say(`✓ Saved ${data.length} row(s)${over > 0 ? `, ${over} over 8 h` : ''}.`, true);
 }
 
-/* ---------------- Approvals → Approval Data ---------------- */
+/* ---------------- Approvals + Need Clarification → Approval Data (newest on top) ---------------- */
 async function hwApprovals(ctx) {
   const wb = ctx.workbook;
-  const ws = wb.worksheets.getItem('Approvals');
+  const ap = wb.worksheets.getItem('Approvals');
+  const nc = wb.worksheets.getItem('Need Clarification');
   const ad = wb.worksheets.getItem('Approval Data');
-  const msg = ws.getRange('T3');
-  const say = t => { msg.values = [[t]]; };
-  const gate = hwLoad(ws.getRange('I1'));
-  const list = hwLoad(ws.getRange('B29:Q1028'));
-  const adC = hwLoad(ad.getRange('C4:C20003'));
-  say('Saving…');
+  // marker in A1: kind|first row|decision column|remark column|set-every-line cell|submit cell|message cell
+  const g1 = hwLoad(ap.getRange('A1'));
+  const g2 = hwLoad(nc.getRange('A1'));
   await ctx.sync();
-  hwResetGate(gate, 'Submit approvals ▾');
+  const ma = String(g1.values[0][0]).split('|');
+  const mn = String(g2.values[0][0]).split('|');
+  const isTax = ma[4] !== '';
+  const a0 = Number(ma[1]);
+  const n0 = Number(mn[1]);
+  const lastCol = isTax ? 'M' : ma[3];
 
-  // the list is live formulas on H1, so it always matches the date shown
-  const data = []; let noRemark = 0; let stray = 0;
-  list.values.forEach(r => {
-    const decision = String(r[7]).trim();
-    const remark = String(r[8]).trim();
-    if (decision === '' && remark === '') return;
-    if (String(r[9]) === '' || decision === '') { stray++; return; }
-    if (decision !== 'Approved' && remark === '') { noRemark++; return; }
-    data.push([Number(r[14]), String(r[0]), String(r[10]), String(r[12]), String(r[13]), String(r[11]), String(r[15]), Number(r[4]), decision, remark, 0, String(r[9])]);
+  // AA..AJ: member, hours, key, type, service, project, client, date, activity, note; AQ: key noted with the decision
+  const block = (ws, first, decCol, remCol) => ({
+    raw: hwLoad(ws.getRange(`AA${first}:AJ${first + 499}`)),
+    dec: hwLoad(ws.getRange(`${decCol}${first}:${decCol}${first + 499}`)),
+    rem: hwLoad(ws.getRange(`${remCol}${first}:${remCol}${first + 499}`)),
+    noted: hwLoad(ws.getRange(`AQ${first}:AQ${first + 499}`)),
   });
-  if (noRemark > 0) { say(`⚠ ${noRemark} row(s) marked Need clarification have no Remarks. Add them, then press Submit approvals again. Nothing was saved.`); return; }
-  if (stray > 0) { say(`⚠ ${stray} row(s) have Remarks without a Decision, or a Decision on an empty row (red). Fix them, then press Submit approvals again. Nothing was saved.`); return; }
-  if (data.length === 0) { say('⚠ Nothing to save. Pick a Decision for at least one entry.'); return; }
-  let last = 0;
-  adC.values.forEach((r, i) => { if (String(r[0]) !== '') last = i + 1; });
-  const first = 4 + last; const end = first + data.length - 1;
-  if (end > 20003) { say('⚠ Approval Data is full (20000 rows). Ask for more rows. Nothing was saved.'); return; }
+  const A = block(ap, a0, ma[2], ma[3]);
+  const N = block(nc, n0, mn[2], mn[3]);
+  const bulkR = isTax ? hwLoad(ap.getRange(ma[4].split(':')[0])) : null;
+  const close = await hwOpen(ctx, [ap, nc, ad]);
+  const say = (t, good) => {
+    [ap, nc].forEach(s => {
+      const c = s.getRange('B3');
+      c.values = [[t]];
+      c.format.font.color = good ? '#2E7D32' : '#C00000';
+    });
+    close();
+  };
+
+  // Approval Data row: date, member, type, project, client, service, activity, hours, decision, remarks, stamp, key, history
+  const data = []; let noRemark = 0; let stray = 0;
+  const read = (b, bulk, history) => {
+    const at = {};
+    b.raw.values.forEach((r, i) => { if (String(r[2]) !== '') at[String(r[2])] = i; });
+    for (let i = 0; i < 500; i++) {
+      let d = String(b.dec.values[i][0]).trim();
+      const m = String(b.rem.values[i][0]).trim();
+      const nk = String(b.noted.values[i][0]);
+      const j = nk !== '' && at[nk] !== undefined ? at[nk] : i;
+      const r = b.raw.values[j];
+      const has = String(r[2]) !== '' && (nk === '' || at[nk] !== undefined);
+      if (d === '' && m === '') {
+        if (bulk !== '' && has) d = bulk; else continue;
+      }
+      if (d === '' && bulk !== '') d = bulk;
+      if (!has || d === '') { stray++; continue; }
+      if (d !== 'Approved' && m === '') { noRemark++; continue; }
+      data.push([Number(r[7]), String(r[0]), String(r[3]), String(r[5]), String(r[6]), String(r[4]), String(r[8]), Number(r[1]), d, m, 0, String(r[2]), history]);
+    }
+  };
+  read(A, bulkR ? String(bulkR.values[0][0]).trim() : '', 'First');
+  read(N, '', 'After clarification');
+  if (noRemark > 0) { say(`⚠ ${noRemark} row(s) marked Need clarification have no remark. Add it, then submit again. Nothing was saved.`, false); return; }
+  if (stray > 0) { say(`⚠ ${stray} row(s) have a remark without a Decision, or sit on an empty row. Fix them, then submit again. Nothing was saved.`, false); return; }
+  if (data.length === 0) { say('⚠ Nothing to save. Pick a Decision for at least one row.', false); return; }
+
   const stamp = hwNowIST();
   data.forEach(r => { r[10] = stamp; });
-  ad.getRange(`B${first}:M${end}`).values = data;
-  ws.getRange('I29:J1028').clear(Excel.ClearApplyTo.contents);
+  const end = 3 + data.length;
+  ad.getRange(`4:${end}`).insert('Down');
+  ad.getRange(`B4:N${end}`).copyFrom(ad.getRange(`B${end + 1}:N${end + 1}`), 'Formats');
+  ad.getRange(`B4:N${end}`).values = data;
+  ad.getRange(`B4:B${end}`).numberFormat = data.map(() => ['dd-mmm-yyyy']);
+  ad.getRange(`L4:L${end}`).numberFormat = data.map(() => ['dd-mmm-yyyy hh:mm']);
+  ap.getRange(`${ma[2]}${a0}:${lastCol}${a0 + 499}`).clear('Contents');
+  ap.getRange(`AQ${a0}:AQ${a0 + 499}`).clear('Contents');
+  (isTax ? ['L22:M22', 'H1', 'J1'] : ['H1']).forEach(x => ap.getRange(x).clear('Contents'));
+  nc.getRange(`${mn[2]}${n0}:${mn[3]}${n0 + 499}`).clear('Contents');
+  nc.getRange(`AQ${n0}:AQ${n0 + 499}`).clear('Contents');
   const okN = data.filter(r => r[8] === 'Approved').length;
-  say(`✓ Saved: ${okN} approved, ${data.length - okN} need clarification.`);
+  say(`✓ Saved: ${okN} approved, ${data.length - okN} need clarification.`, true);
 }
 
 /* ---------------- member Timesheet → Billable / Non-Billable / Submit log ---------------- */
@@ -306,7 +339,7 @@ function hwCommand(fn, sheetName) {
     } catch (e) {
       try {
         await Excel.run(async ctx => {
-          const cell = { 'Capacity Planner': 'B23', 'Approvals': 'T3', 'Timesheet': 'P10' }[sheetName];
+          const cell = { 'Capacity Planner': 'B23', 'Approvals': 'B3', 'Need Clarification': 'B3', 'Timesheet': 'P10' }[sheetName];
           ctx.workbook.worksheets.getItem(sheetName).getRange(cell).values = [['⚠ Could not save: ' + e.message]];
           await ctx.sync();
         });
@@ -318,7 +351,7 @@ function hwCommand(fn, sheetName) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { hwLayout, hwFmt, hwDone };
+if (typeof module !== 'undefined') module.exports = { hwLayout, hwFmt, hwDone, hwPlan, hwApprovals };
 
 if (typeof Office !== 'undefined') {
   Office.onReady(() => {

@@ -6,7 +6,7 @@
            xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
            xsi:type="TaskPaneApp">
   <Id>5e6719d8-7fed-469f-b34b-377c61dc8a15</Id>
-  <Version>1.0.2.0</Version>
+  <Version>1.0.3.0</Version>
   <ProviderName>1layerX</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="Hemsworth"/>
@@ -83,9 +83,9 @@
                     <Description resid="submitPlan.Tip"/>
                   </Supertip>
                   <Icon>
-                    <bt:Image size="16" resid="Icon.16"/>
-                    <bt:Image size="32" resid="Icon.32"/>
-                    <bt:Image size="80" resid="Icon.80"/>
+                    <bt:Image size="16" resid="Icon.plan.16"/>
+                    <bt:Image size="32" resid="Icon.plan.32"/>
+                    <bt:Image size="80" resid="Icon.plan.80"/>
                   </Icon>
                   <Action xsi:type="ExecuteFunction">
                     <FunctionName>submitPlan</FunctionName>
@@ -98,9 +98,9 @@
                     <Description resid="submitApprovals.Tip"/>
                   </Supertip>
                   <Icon>
-                    <bt:Image size="16" resid="Icon.16"/>
-                    <bt:Image size="32" resid="Icon.32"/>
-                    <bt:Image size="80" resid="Icon.80"/>
+                    <bt:Image size="16" resid="Icon.approvals.16"/>
+                    <bt:Image size="32" resid="Icon.approvals.32"/>
+                    <bt:Image size="80" resid="Icon.approvals.80"/>
                   </Icon>
                   <Action xsi:type="ExecuteFunction">
                     <FunctionName>submitApprovals</FunctionName>
@@ -113,9 +113,9 @@
                     <Description resid="submitTimesheet.Tip"/>
                   </Supertip>
                   <Icon>
-                    <bt:Image size="16" resid="Icon.16"/>
-                    <bt:Image size="32" resid="Icon.32"/>
-                    <bt:Image size="80" resid="Icon.80"/>
+                    <bt:Image size="16" resid="Icon.timesheet.16"/>
+                    <bt:Image size="32" resid="Icon.timesheet.32"/>
+                    <bt:Image size="80" resid="Icon.timesheet.80"/>
                   </Icon>
                   <Action xsi:type="ExecuteFunction">
                     <FunctionName>submitTimesheet</FunctionName>
@@ -129,6 +129,15 @@
     </Hosts>
     <Resources>
       <bt:Images>
+        <bt:Image id="Icon.plan.16" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-plan-16.png"/>
+        <bt:Image id="Icon.plan.32" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-plan-32.png"/>
+        <bt:Image id="Icon.plan.80" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-plan-80.png"/>
+        <bt:Image id="Icon.approvals.16" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-approvals-16.png"/>
+        <bt:Image id="Icon.approvals.32" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-approvals-32.png"/>
+        <bt:Image id="Icon.approvals.80" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-approvals-80.png"/>
+        <bt:Image id="Icon.timesheet.16" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-timesheet-16.png"/>
+        <bt:Image id="Icon.timesheet.32" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-timesheet-32.png"/>
+        <bt:Image id="Icon.timesheet.80" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-timesheet-80.png"/>
         <bt:Image id="Icon.16" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-16.png"/>
         <bt:Image id="Icon.32" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-32.png"/>
         <bt:Image id="Icon.80" DefaultValue="https://sandeeppowar34.github.io/excel-multiselect-addin/icon-80.png"/>
